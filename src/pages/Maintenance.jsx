@@ -1,10 +1,7 @@
-import { useState, useEffect } from "react";
-import { useAuth } from "../context/AuthContext";
+import { useState } from "react";
 import AppShell from "../components/AppShell";
-import {
-  collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp,
-} from "firebase/firestore";
-import { db } from "../firebase";
+import { api, getApiError } from "../lib/api";
+import { useApiResource } from "../lib/useApiResource";
 
 const TYPE_OPTIONS = ["Scheduled", "Emergency", "Routine"];
 const STATUS_OPTIONS = ["Scheduled", "In Progress", "Resolved", "Overdue"];
@@ -29,27 +26,12 @@ const EMPTY_FORM = {
 };
 
 export default function Maintenance() {
-  const { user } = useAuth();
-  const [records, setRecords] = useState([]);
-  const [vehicles, setVehicles] = useState([]);
+  const { items: records, loading, error: loadError, refresh: refreshRecords } = useApiResource("maintenance");
+  const { items: vehicles, error: vehiclesError } = useApiResource("vehicles");
   const [showModal, setShowModal] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (!user?.businessKey) return;
-    const bk = user.businessKey;
-    const unsubMaint = onSnapshot(
-      query(collection(db, "maintenance"), where("businessKey", "==", bk)),
-      (snap) => setRecords(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
-    );
-    const unsubVehicles = onSnapshot(
-      query(collection(db, "vehicles"), where("businessKey", "==", bk)),
-      (snap) => setVehicles(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
-    );
-    return () => { unsubMaint(); unsubVehicles(); };
-  }, [user]);
 
   const openAdd = () => { setEditId(null); setForm(EMPTY_FORM); setError(""); setShowModal(true); };
   const openEdit = (m) => {
@@ -67,7 +49,7 @@ export default function Maintenance() {
 
   const handleDelete = async (id) => {
     if (!window.confirm("Delete this maintenance record?")) return;
-    try { await deleteDoc(doc(db, "maintenance", id)); } catch (e) { setError(e.message); }
+    try { await api.remove("maintenance", id); await refreshRecords(); } catch (e) { setError(getApiError(e)); }
   };
 
   const canSave = form.vehicle && form.maintenanceType && form.description && form.scheduledDate;
@@ -82,15 +64,16 @@ export default function Maintenance() {
         estimatedCost: form.estimatedCost ? Number(form.estimatedCost) : null,
         actualCost: form.actualCost ? Number(form.actualCost) : null,
         technician: form.technician, status: form.status,
-        resolvedDate: form.resolvedDate || null, businessKey: user.businessKey,
+        resolvedDate: form.resolvedDate || null,
       };
       if (editId) {
-        await updateDoc(doc(db, "maintenance", editId), data);
+        await api.update("maintenance", editId, data);
       } else {
-        await addDoc(collection(db, "maintenance"), { ...data, createdAt: serverTimestamp() });
+        await api.create("maintenance", data);
       }
       setShowModal(false);
-    } catch (e) { setError(e.message); }
+      await refreshRecords();
+    } catch (e) { setError(getApiError(e)); }
   };
 
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
@@ -104,6 +87,9 @@ export default function Maintenance() {
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+          {(error || loadError || vehiclesError) && (
+            <p className="px-6 py-3 text-sm text-red-600">{error || loadError || vehiclesError}</p>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead>
@@ -119,7 +105,9 @@ export default function Maintenance() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {records.length === 0 ? (
+                {loading ? (
+                  <tr><td colSpan={8} className="px-6 py-12 text-center text-gray-400 text-sm">Loading maintenance records…</td></tr>
+                ) : records.length === 0 ? (
                   <tr><td colSpan={8} className="px-6 py-12 text-center text-gray-400 text-sm">No maintenance records yet.</td></tr>
                 ) : records.map((m, i) => (
                   <tr key={m.id} className="hover:bg-gray-50 transition-colors duration-100">

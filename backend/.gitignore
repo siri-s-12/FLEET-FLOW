@@ -1,3 +1,14 @@
 node_modules/
 .env
 serviceAccountKey.json
+firebase-service-account.json
+cat >> .gitignore <<'EOF'
+
+# Private credentials
+.env
+.env.*
+!.env.example
+business-keys.json
+**/business-keys.json
+*service-account*.json
+EOF

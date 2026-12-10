@@ -23,7 +23,7 @@ This document explains the demo dataset that is seeded into Firestore by `backen
 
 ## 🚀 How to Seed the Database
 
-**Prerequisites:** Backend dependencies must be installed and Firebase credentials must be configured (see [README.md](README.md#4-firebase-configuration)).
+**Prerequisites:** Backend dependencies must be installed and your Firestore credentials configured (see [README.md](README.md#requirements-and-setup)).
 
 ```bash
 cd backend
@@ -35,7 +35,7 @@ The script will:
 2. Insert 4 users, 5 vehicles, 6 trips, 4 maintenance records, 8 expenses, and 4 drivers
 3. Print a confirmation summary with the demo login credentials
 
-> **Note:** The seed script uses the same `bcrypt` hashing as the app's registration endpoint, so demo users can log in immediately after seeding.
+> **Note:** The seed script uses the same bcrypt-compatible hashing as the app's registration endpoint, so demo users can log in immediately after seeding.
 
 ---
 
@@ -162,7 +162,7 @@ All demo accounts use business key **`BK-DEMO-999`** and password **`demo1234`**
 
 | Value | Location |
 |-------|---------|
-| **Business keys** | `backend/business-keys.json` — `["BK-FLEET-001", "BK-FLEET-002", "BK-FLEET-003", "BK-DEMO-999"]` |
+| **Business keys** | `VALID_BUSINESS_KEYS` in `backend/.env` |
 | **User accounts** | Firestore `users` collection, or register via the app UI at `/register` |
 | **Roles** | Defined in `src/pages/LoginPage.jsx` and `src/App.jsx` |
 | **Vehicles** | Firestore `vehicles` collection, or managed via the Vehicle Registry page |

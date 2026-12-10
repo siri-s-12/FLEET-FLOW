@@ -1,11 +1,8 @@
 import { useState, useEffect } from "react";
-import { useAuth } from "../context/AuthContext";
 import AppShell from "../components/AppShell";
 import { useSearchParams } from "react-router-dom";
-import {
-  collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp,
-} from "firebase/firestore";
-import { db } from "../firebase";
+import { api, getApiError } from "../lib/api";
+import { useApiResource } from "../lib/useApiResource";
 
 const STATUS_OPTIONS = ["Active", "In Maintenance", "Retired"];
 
@@ -28,9 +25,8 @@ const EMPTY_FORM = {
 };
 
 export default function VehicleRegistry() {
-  const { user } = useAuth();
   const [searchParams] = useSearchParams();
-  const [vehicles, setVehicles] = useState([]);
+  const { items: vehicles, loading, error: loadError, refresh } = useApiResource("vehicles");
   const [showModal, setShowModal] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -41,15 +37,6 @@ export default function VehicleRegistry() {
       setEditId(null); setForm(EMPTY_FORM); setError(""); setShowModal(true);
     }
   }, [searchParams]);
-
-  useEffect(() => {
-    if (!user?.businessKey) return;
-    const unsub = onSnapshot(
-      query(collection(db, "vehicles"), where("businessKey", "==", user.businessKey)),
-      (snap) => setVehicles(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
-    );
-    return () => unsub();
-  }, [user]);
 
   const openAdd = () => { setEditId(null); setForm(EMPTY_FORM); setError(""); setShowModal(true); };
   const openEdit = (v) => {
@@ -66,7 +53,7 @@ export default function VehicleRegistry() {
 
   const handleDelete = async (id) => {
     if (!window.confirm("Delete this vehicle?")) return;
-    try { await deleteDoc(doc(db, "vehicles", id)); } catch (e) { setError(e.message); }
+    try { await api.remove("vehicles", id); await refresh(); } catch (e) { setError(getApiError(e)); }
   };
 
   const canSave = form.vehicleId && form.make && form.model && form.year;
@@ -74,15 +61,16 @@ export default function VehicleRegistry() {
   const handleSave = async () => {
     if (!canSave) return;
     setError("");
-    const data = { ...form, businessKey: user.businessKey };
+    const data = { ...form, year: Number(form.year) };
     try {
       if (editId) {
-        await updateDoc(doc(db, "vehicles", editId), data);
+        await api.update("vehicles", editId, data);
       } else {
-        await addDoc(collection(db, "vehicles"), { ...data, createdAt: serverTimestamp() });
+        await api.create("vehicles", data);
       }
       setShowModal(false);
-    } catch (e) { setError(e.message); }
+      await refresh();
+    } catch (e) { setError(getApiError(e)); }
   };
 
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
@@ -96,6 +84,7 @@ export default function VehicleRegistry() {
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+          {(error || loadError) && <p className="px-6 py-3 text-sm text-red-600">{error || loadError}</p>}
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead>
@@ -110,7 +99,9 @@ export default function VehicleRegistry() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {vehicles.length === 0 ? (
+                {loading ? (
+                  <tr><td colSpan={7} className="px-6 py-12 text-center text-gray-400 text-sm">Loading vehicles…</td></tr>
+                ) : vehicles.length === 0 ? (
                   <tr><td colSpan={7} className="px-6 py-12 text-center text-gray-400 text-sm">No vehicles registered yet.</td></tr>
                 ) : vehicles.map((v) => (
                   <tr key={v.id} className="hover:bg-gray-50 transition-colors duration-100">
@@ -133,7 +124,7 @@ export default function VehicleRegistry() {
 
         {showModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm">
-            <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6">
+            <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6 max-h-[90vh] overflow-y-auto">
               <h2 className="text-lg font-bold text-gray-800 mb-4">{editId ? "Edit Vehicle" : "Add Vehicle"}</h2>
               {error && <p className="error-msg mb-3">{error}</p>}
               <div className="grid grid-cols-2 gap-4">

@@ -1,8 +1,5 @@
-import { useState, useEffect } from "react";
-import { useAuth } from "../context/AuthContext";
 import AppShell from "../components/AppShell";
-import { collection, query, where, onSnapshot } from "firebase/firestore";
-import { db } from "../firebase";
+import { useApiResource } from "../lib/useApiResource";
 
 function KPICard({ label, value }) {
   return (
@@ -27,27 +24,10 @@ function Bar({ label, value, max, color }) {
 }
 
 export default function Analytics() {
-  const { user } = useAuth();
-  const [trips, setTrips] = useState([]);
-  const [vehicles, setVehicles] = useState([]);
-  const [maintenance, setMaintenance] = useState([]);
-  const [expenses, setExpenses] = useState([]);
-
-  useEffect(() => {
-    if (!user?.businessKey) return;
-    const bk = user.businessKey;
-    const unsubs = [
-      onSnapshot(query(collection(db, "trips"), where("businessKey", "==", bk)),
-        (s) => setTrips(s.docs.map((d) => ({ id: d.id, ...d.data() })))),
-      onSnapshot(query(collection(db, "vehicles"), where("businessKey", "==", bk)),
-        (s) => setVehicles(s.docs.map((d) => ({ id: d.id, ...d.data() })))),
-      onSnapshot(query(collection(db, "maintenance"), where("businessKey", "==", bk)),
-        (s) => setMaintenance(s.docs.map((d) => ({ id: d.id, ...d.data() })))),
-      onSnapshot(query(collection(db, "expenses"), where("businessKey", "==", bk)),
-        (s) => setExpenses(s.docs.map((d) => ({ id: d.id, ...d.data() })))),
-    ];
-    return () => unsubs.forEach((u) => u());
-  }, [user]);
+  const { items: trips, error: tripsError } = useApiResource("trips");
+  const { items: vehicles, error: vehiclesError } = useApiResource("vehicles");
+  const { items: maintenance, error: maintenanceError } = useApiResource("maintenance");
+  const { items: expenses, error: expensesError } = useApiResource("expenses");
 
   const totalFleet = vehicles.length;
   const totalTrips = trips.length;
@@ -90,6 +70,9 @@ export default function Analytics() {
     <AppShell>
       <div className="max-w-7xl mx-auto px-6 py-8">
         <h1 className="text-2xl font-bold text-gray-800 mb-8">Analytics</h1>
+        {(tripsError || vehiclesError || maintenanceError || expensesError) && (
+          <p className="mb-5 text-sm text-red-600">{tripsError || vehiclesError || maintenanceError || expensesError}</p>
+        )}
 
         <div className="flex gap-4 mb-8 flex-wrap">
           <KPICard label="Total Fleet Size" value={totalFleet} />

@@ -1,9 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import AppShell from "../components/AppShell";
-import { collection, query, where, onSnapshot } from "firebase/firestore";
-import { db } from "../firebase";
+import { useApiResource } from "../lib/useApiResource";
 
 function StatusBadge({ status }) {
   const map = {
@@ -57,38 +56,14 @@ function sortTrips(trips, statusCycle, driverAsc) {
 export default function Dashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
-
-  const [trips, setTrips] = useState([]);
-  const [maintenance, setMaintenance] = useState([]);
+  const { items: trips, loading: tripsLoading, error: tripsError } = useApiResource("trips");
+  const { items: maintenance, error: maintenanceError } = useApiResource("maintenance");
   const [statusCycle, setStatusCycle] = useState(0);
   const [driverAsc, setDriverAsc] = useState(false);
   const [toast, setToast] = useState("");
 
-  const [cargo, setCargo] = useState([]);
-
-  useEffect(() => {
-    if (!user?.businessKey) return;
-    const bk = user.businessKey;
-
-    const unsubTrips = onSnapshot(
-      query(collection(db, "trips"), where("businessKey", "==", bk)),
-      (snap) => setTrips(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
-    );
-    const unsubMaint = onSnapshot(
-      query(collection(db, "maintenance"), where("businessKey", "==", bk)),
-      (snap) => setMaintenance(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
-    );
-    const unsubCargo = onSnapshot(
-      query(collection(db, "cargo"), where("businessKey", "==", bk)),
-      (snap) => setCargo(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
-    );
-
-    return () => { unsubTrips(); unsubMaint(); unsubCargo(); };
-  }, [user]);
-
-  const activeFleet  = trips.filter((t) => t.status === "on trip").length;
+  const activeTrips = trips.filter((t) => t.status === "on trip").length;
   const maintAlert   = maintenance.filter((m) => m.status !== "Resolved").length;
-  const pendingCargo = cargo.filter((c) => !c.tripId).length;
 
   const sortedTrips = sortTrips(trips, statusCycle, driverAsc);
 
@@ -152,15 +127,18 @@ export default function Dashboard() {
         </div>
 
         <div className="flex gap-4 mb-8 flex-wrap">
-          <SummaryCard label="Active Fleet" value={activeFleet} accent="blue" />
+          <SummaryCard label="Active Trips" value={activeTrips} accent="blue" />
           <SummaryCard label="Maintenance Alert" value={maintAlert} accent="yellow" />
-          <SummaryCard label="Pending Cargo" value={pendingCargo} accent="orange" />
+          <SummaryCard label="Completed Trips" value={trips.filter((trip) => trip.status === "completed").length} accent="orange" />
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
           <div className="px-6 py-4 border-b border-gray-100">
             <h2 className="text-base font-semibold text-gray-700">All Trips</h2>
           </div>
+          {(tripsError || maintenanceError) && (
+            <p className="px-6 py-3 text-sm text-red-600">{tripsError || maintenanceError}</p>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead>
@@ -180,7 +158,9 @@ export default function Dashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {sortedTrips.length === 0 ? (
+                {tripsLoading ? (
+                  <tr><td colSpan={4} className="px-6 py-12 text-center text-gray-400 text-sm">Loading trips…</td></tr>
+                ) : sortedTrips.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="px-6 py-12 text-center text-gray-400 text-sm">
                       No trips yet. Create a new trip to get started.

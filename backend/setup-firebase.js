@@ -22,7 +22,6 @@ console.log('═'.repeat(60));
 // Look for service account key file
 const possiblePaths = [
   path.join(__dirname, 'serviceAccountKey.json'),
-  path.join(__dirname, 'fleet-33608-f60c8e3dd340.json'),
   path.join(__dirname, 'firebase-service-account.json'),
 ];
 
@@ -49,26 +48,15 @@ if (!serviceAccountPath) {
 }
 
 try {
-  console.log(`✅ Found service account key: ${path.basename(serviceAccountPath)}\n`);
-  
   const serviceAccount = JSON.parse(fs.readFileSync(serviceAccountPath, 'utf-8'));
-  
-  console.log('📝 Add these lines to your backend/.env file:\n');
-  console.log('─'.repeat(60));
-  console.log(`FIREBASE_PROJECT_ID=${serviceAccount.project_id}`);
-  console.log(`FIREBASE_CLIENT_EMAIL=${serviceAccount.client_email}`);
-  console.log(`FIREBASE_PRIVATE_KEY="${serviceAccount.private_key}"`);
-  console.log('─'.repeat(60));
-  console.log('\n✅ Setup complete! Your backend should now work.\n');
-  
-  // Optionally write to .env file
-  const envPath = path.join(__dirname, '.env');
-  if (fs.existsSync(envPath)) {
-    console.log('💡 Would you like to automatically update backend/.env?');
-    console.log('   (This will append the Firebase credentials to your .env file)');
-    console.log('\n   To do this manually, copy the lines above to backend/.env\n');
+  if (!serviceAccount.project_id || !serviceAccount.client_email || !serviceAccount.private_key) {
+    throw new Error('The service account file is missing required fields');
   }
-  
+
+  console.log(`✅ Valid service account file: ${path.basename(serviceAccountPath)}`);
+  console.log('\nSet this in backend/.env (the private key will not be printed):');
+  console.log(`FIREBASE_SERVICE_ACCOUNT_PATH=./${path.basename(serviceAccountPath)}`);
+  console.log('\nKeep the service account JSON private and do not commit it.\n');
 } catch (error) {
   console.error('❌ Error reading service account key:', error.message);
   console.log('\nMake sure the JSON file is valid and not corrupted.\n');

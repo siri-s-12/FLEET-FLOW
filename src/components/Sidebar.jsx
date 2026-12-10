@@ -1,17 +1,19 @@
 import { useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 
 const ALL_PAGES = [
-  { label: "Dashboard",        path: "/dashboard" },
-  { label: "Vehicle Registry", path: "/vehicle-registry" },
-  { label: "Trip Dispatcher",  path: "/trip-dispatcher" },
-  { label: "Maintenance",      path: "/maintenance" },
-  { label: "Trip and Expense", path: "/trip-expense" },
-  { label: "Performance",      path: "/performance" },
-  { label: "Analytics",        path: "/analytics" },
+  { label: "Dashboard", path: "/dashboard" },
+  { label: "Vehicle Registry", path: "/vehicle-registry", roles: ["Fleet Manager"] },
+  { label: "Trip Dispatcher", path: "/trip-dispatcher", roles: ["Dispatcher"] },
+  { label: "Maintenance", path: "/maintenance", roles: ["Fleet Manager", "Safety Officer"] },
+  { label: "Trip and Expense", path: "/trip-expense", roles: ["Finance Analyst"] },
+  { label: "Performance", path: "/performance", roles: ["Safety Officer"] },
+  { label: "Analytics", path: "/analytics", roles: ["Finance Analyst", "Fleet Manager"] },
 ];
 
 export default function Sidebar({ isOpen, onClose }) {
+  const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const drawerRef = useRef(null);
@@ -38,7 +40,9 @@ export default function Sidebar({ isOpen, onClose }) {
     onClose();
   };
 
-  const pages = ALL_PAGES.filter((p) => p.path !== location.pathname);
+  const pages = ALL_PAGES.filter((page) => {
+    return page.path !== location.pathname && (!page.roles || page.roles.includes(user?.role));
+  });
 
   return (
     <>

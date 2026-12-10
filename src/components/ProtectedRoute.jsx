@@ -23,7 +23,7 @@ export default function ProtectedRoute({ children, allowedRoles = [] }) {
           <div className="text-4xl mb-4">🔒</div>
           <h2 className="text-xl font-semibold text-gray-800 mb-2">Access Denied</h2>
           <p className="text-gray-500 text-sm">
-            You don't have permission to view this page.
+            You do not have permission to view this page.
           </p>
         </div>
       </div>

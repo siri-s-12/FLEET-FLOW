@@ -1,16 +1,36 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const loading = false;
+  const [user, setUser] = useState(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem("fleetflow.user") || "null");
+    } catch {
+      sessionStorage.removeItem("fleetflow.user");
+      sessionStorage.removeItem("fleetflow.token");
+      return null;
+    }
+  });
 
-  const login = (userData) => {
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      sessionStorage.removeItem("fleetflow.user");
+      setUser(null);
+    };
+    window.addEventListener("fleetflow:unauthorized", handleUnauthorized);
+    return () => window.removeEventListener("fleetflow:unauthorized", handleUnauthorized);
+  }, []);
+
+  const login = (userData, token) => {
+    sessionStorage.setItem("fleetflow.user", JSON.stringify(userData));
+    sessionStorage.setItem("fleetflow.token", token);
     setUser(userData);
   };
 
   const logout = () => {
+    sessionStorage.removeItem("fleetflow.user");
+    sessionStorage.removeItem("fleetflow.token");
     setUser(null);
   };
 
@@ -23,7 +43,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, isLoggedIn, hasAccess, loading }}>
+    <AuthContext.Provider value={{ user, login, logout, isLoggedIn, hasAccess, loading: false }}>
       {children}
     </AuthContext.Provider>
   );

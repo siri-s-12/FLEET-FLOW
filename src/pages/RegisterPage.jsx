@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import axios from "axios";
+import { api, getApiError } from "../lib/api";
 
 const ROLES = [
   "Fleet Manager",
@@ -34,10 +34,10 @@ export default function RegisterPage() {
     setUserIdStatus("checking");
     const timer = setTimeout(async () => {
       try {
-        const res = await axios.get(`/api/users/check-userid?userId=${userId.trim()}`);
-        setUserIdStatus(res.data.available ? "available" : "taken");
+        const res = await api.get(`/users/check-userid?userId=${encodeURIComponent(userId.trim())}`);
+        setUserIdStatus(res.available ? "available" : "taken");
       } catch {
-        setUserIdStatus("idle");
+        setUserIdStatus("error");
       }
     }, 500);
     return () => clearTimeout(timer);
@@ -48,10 +48,10 @@ export default function RegisterPage() {
     setBizKeyStatus("checking");
     const timer = setTimeout(async () => {
       try {
-        const res = await axios.post("/api/auth/validate-key", { businessKey: businessKey.trim() });
-        setBizKeyStatus(res.data.valid ? "valid" : "invalid");
+        const res = await api.post("/auth/validate-key", { businessKey: businessKey.trim() });
+        setBizKeyStatus(res.valid ? "valid" : "invalid");
       } catch {
-        setBizKeyStatus("idle");
+        setBizKeyStatus("error");
       }
     }, 500);
     return () => clearTimeout(timer);
@@ -67,7 +67,7 @@ export default function RegisterPage() {
     role !== "" &&
     userIdStatus === "available" &&
     bizKeyStatus === "valid" &&
-    password.trim().length >= 6 &&
+    password.length >= 8 &&
     passwordMatch === true &&
     (role !== "Dispatcher" || (licenseId.trim() !== "" && licenseExpiry !== ""));
 
@@ -88,11 +88,11 @@ export default function RegisterPage() {
         payload.licenseId = licenseId.trim();
         payload.licenseExpiry = licenseExpiry;
       }
-      const res = await axios.post("/api/auth/register", payload);
-      login(res.data.user);
+      const res = await api.post("/auth/register", payload);
+      login(res.user, res.token);
       navigate("/dashboard");
     } catch (err) {
-      setSubmitError(err.response?.data?.error || "Registration failed. Please try again.");
+      setSubmitError(getApiError(err));
     } finally {
       setLoading(false);
     }
@@ -153,6 +153,9 @@ export default function RegisterPage() {
             {userIdStatus === "taken" && (
               <p className="error-msg">✗ User ID is already taken</p>
             )}
+            {userIdStatus === "error" && (
+              <p className="error-msg">Could not check the user ID. Check the API connection.</p>
+            )}
           </div>
 
           <div>
@@ -172,6 +175,9 @@ export default function RegisterPage() {
             )}
             {bizKeyStatus === "invalid" && (
               <p className="error-msg">✗ Invalid business key</p>
+            )}
+            {bizKeyStatus === "error" && (
+              <p className="error-msg">Could not validate the business key. Check the API connection.</p>
             )}
           </div>
 
@@ -205,7 +211,7 @@ export default function RegisterPage() {
             <input
               type="password"
               className="input-field"
-              placeholder="Minimum 6 characters"
+              placeholder="Minimum 8 characters"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />

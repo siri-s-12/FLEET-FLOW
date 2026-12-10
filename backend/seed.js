@@ -12,24 +12,22 @@
 require("dotenv").config();
 
 console.log("\n🔍 Checking Firebase configuration...");
-console.log(`Project ID: ${process.env.FIREBASE_PROJECT_ID || 'NOT SET'}`);
-console.log(`Client Email: ${process.env.FIREBASE_CLIENT_EMAIL ? '✅ SET' : '❌ NOT SET'}`);
-console.log(`Private Key: ${process.env.FIREBASE_PRIVATE_KEY ? '✅ SET' : '❌ NOT SET'}`);
+console.log(`Service account file: ${process.env.FIREBASE_SERVICE_ACCOUNT_PATH ? 'configured' : 'not configured'}`);
+console.log(`Service account environment variables: ${process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY ? 'configured' : 'not configured'}`);
 console.log("");
 
-let db, admin;
+let db;
 try {
   const firebaseAdmin = require("./firebase-admin");
   db = firebaseAdmin.db;
-  admin = firebaseAdmin.admin;
   console.log("✅ Firebase Admin SDK loaded successfully\n");
 } catch (error) {
   console.error("❌ Failed to load Firebase Admin SDK:", error.message);
   console.error("\n📋 Please check:");
   console.error("1. backend/.env file exists and has Firebase credentials");
-  console.error("2. Firebase project exists: fleet-6a128");
+  console.error("2. Firebase project exists and Firestore is enabled");
   console.error("3. Firestore Database is enabled in Firebase Console");
-  console.error("\nSee BACKEND_SETUP_GUIDE.md for help\n");
+  console.error("\nSee README.md for setup instructions\n");
   process.exit(1);
 }
 
@@ -546,7 +544,7 @@ async function main() {
     console.error("\n📋 Common issues:");
     console.error("1. Firestore Database not enabled in Firebase Console");
     console.error("   → Go to https://console.firebase.google.com/");
-    console.error("   → Select project: fleet-6a128");
+    console.error("   → Select the Firebase project configured in backend/.env");
     console.error("   → Click 'Firestore Database' in sidebar");
     console.error("   → Click 'Create database' if not enabled");
     console.error("   → Choose 'Start in test mode'");

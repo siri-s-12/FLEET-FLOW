@@ -5,7 +5,6 @@ import axios from "axios";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Eye, EyeOff, Truck } from "lucide-react";
 import { FleetFlowLogo } from "@/assets/FleetFlowLogo";
 import { cn } from "@/lib/utils";
@@ -288,7 +287,7 @@ export default function AnimatedLoginPage() {
     setIsLoading(true);
     try {
       const res = await axios.post("/api/auth/login", { userId, password, role });
-      login(res.data.user);
+      login(res.data.user, res.data.token);
       navigate("/dashboard");
     } catch (err: any) {
       setError(err.response?.data?.error || "Login failed. Please try again.");
@@ -611,18 +610,6 @@ export default function AnimatedLoginPage() {
           </div>
         </div>
 
-        <div className="relative z-20 flex items-center gap-8 text-sm text-white/60">
-          <a href="#" className="hover:text-white transition-colors">
-            Privacy Policy
-          </a>
-          <a href="#" className="hover:text-white transition-colors">
-            Terms of Service
-          </a>
-          <a href="#" className="hover:text-white transition-colors">
-            Contact
-          </a>
-        </div>
-
         {/* Decorative elements */}
         <div className="absolute inset-0 bg-grid-white/[0.05] bg-[size:20px_20px]" />
         <div className="absolute top-1/4 right-1/4 size-64 bg-white/10 rounded-full blur-3xl" />
@@ -714,24 +701,6 @@ export default function AnimatedLoginPage() {
                   )}
                 </button>
               </div>
-            </div>
-
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <Checkbox id="remember" />
-                <Label
-                  htmlFor="remember"
-                  className="text-sm font-normal cursor-pointer"
-                >
-                  Remember for 30 days
-                </Label>
-              </div>
-              <a
-                href="#"
-                className="text-sm text-green-600 hover:underline font-medium"
-              >
-                Forgot password?
-              </a>
             </div>
 
             {error && (

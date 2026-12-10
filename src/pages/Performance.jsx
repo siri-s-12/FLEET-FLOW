@@ -1,10 +1,7 @@
-import { useState, useEffect } from "react";
-import { useAuth } from "../context/AuthContext";
+import { useState } from "react";
 import AppShell from "../components/AppShell";
-import {
-  collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp,
-} from "firebase/firestore";
-import { db } from "../firebase";
+import { api, getApiError } from "../lib/api";
+import { useApiResource } from "../lib/useApiResource";
 
 function SummaryCard({ label, value, accent }) {
   const colors = { blue: "border-t-blue-400", yellow: "border-t-yellow-400", red: "border-t-red-400", green: "border-t-green-400" };
@@ -36,27 +33,12 @@ function SafetyScore({ score }) {
 const EMPTY_FORM = { name: "", licenseId: "", licenseExpiry: "", phone: "", notes: "" };
 
 export default function Performance() {
-  const { user } = useAuth();
-  const [trips, setTrips] = useState([]);
-  const [drivers, setDrivers] = useState([]);
+  const { items: trips, error: tripsError } = useApiResource("trips");
+  const { items: drivers, loading, error: loadError, refresh: refreshDrivers } = useApiResource("drivers");
   const [showModal, setShowModal] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (!user?.businessKey) return;
-    const bk = user.businessKey;
-    const unsubTrips = onSnapshot(
-      query(collection(db, "trips"), where("businessKey", "==", bk)),
-      (snap) => setTrips(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
-    );
-    const unsubDrivers = onSnapshot(
-      query(collection(db, "drivers"), where("businessKey", "==", bk)),
-      (snap) => setDrivers(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
-    );
-    return () => { unsubTrips(); unsubDrivers(); };
-  }, [user]);
 
   const driverMetrics = drivers.map((d) => {
     const driverTrips = trips.filter((t) => t.driver === d.name);
@@ -90,7 +72,7 @@ export default function Performance() {
 
   const handleDelete = async (id) => {
     if (!window.confirm("Delete this driver?")) return;
-    try { await deleteDoc(doc(db, "drivers", id)); } catch (e) { setError(e.message); }
+    try { await api.remove("drivers", id); await refreshDrivers(); } catch (e) { setError(getApiError(e)); }
   };
 
   const canSave = form.name && form.licenseId && form.licenseExpiry;
@@ -101,15 +83,16 @@ export default function Performance() {
     try {
       const data = {
         name: form.name, licenseId: form.licenseId, licenseExpiry: form.licenseExpiry,
-        phone: form.phone, notes: form.notes, businessKey: user.businessKey,
+        phone: form.phone, notes: form.notes,
       };
       if (editId) {
-        await updateDoc(doc(db, "drivers", editId), data);
+        await api.update("drivers", editId, data);
       } else {
-        await addDoc(collection(db, "drivers"), { ...data, createdAt: serverTimestamp() });
+        await api.create("drivers", data);
       }
       setShowModal(false);
-    } catch (e) { setError(e.message); }
+      await refreshDrivers();
+    } catch (e) { setError(getApiError(e)); }
   };
 
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
@@ -130,6 +113,9 @@ export default function Performance() {
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+          {(error || loadError || tripsError) && (
+            <p className="px-6 py-3 text-sm text-red-600">{error || loadError || tripsError}</p>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead>
@@ -145,7 +131,9 @@ export default function Performance() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {driverMetrics.length === 0 ? (
+                {loading ? (
+                  <tr><td colSpan={8} className="px-6 py-12 text-center text-gray-400 text-sm">Loading drivers…</td></tr>
+                ) : driverMetrics.length === 0 ? (
                   <tr><td colSpan={8} className="px-6 py-12 text-center text-gray-400 text-sm">No drivers registered yet.</td></tr>
                 ) : driverMetrics.map((d) => (
                   <tr key={d.id} className="hover:bg-gray-50 transition-colors duration-100">
@@ -169,7 +157,7 @@ export default function Performance() {
 
         {showModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm">
-            <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6">
+            <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6 max-h-[90vh] overflow-y-auto">
               <h2 className="text-lg font-bold text-gray-800 mb-4">{editId ? "Edit Driver" : "Add Driver"}</h2>
               {error && <p className="error-msg mb-3">{error}</p>}
               <div className="grid grid-cols-2 gap-4">

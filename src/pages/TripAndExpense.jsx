@@ -1,10 +1,7 @@
-import { useState, useEffect } from "react";
-import { useAuth } from "../context/AuthContext";
+import { useState } from "react";
 import AppShell from "../components/AppShell";
-import {
-  collection, query, where, onSnapshot, addDoc, updateDoc, deleteDoc, doc, serverTimestamp,
-} from "firebase/firestore";
-import { db } from "../firebase";
+import { api, getApiError } from "../lib/api";
+import { useApiResource } from "../lib/useApiResource";
 
 const CATEGORIES = ["Fuel", "Maintenance", "Driver Pay", "Toll", "Loading/Unloading", "Miscellaneous"];
 
@@ -22,32 +19,17 @@ const EMPTY_FORM = {
 };
 
 export default function TripAndExpense() {
-  const { user } = useAuth();
-  const [trips, setTrips] = useState([]);
-  const [expenses, setExpenses] = useState([]);
+  const { items: trips, error: tripsError } = useApiResource("trips");
+  const { items: expenses, loading, error: loadError, refresh: refreshExpenses } = useApiResource("expenses");
   const [showModal, setShowModal] = useState(false);
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (!user?.businessKey) return;
-    const bk = user.businessKey;
-    const unsubTrips = onSnapshot(
-      query(collection(db, "trips"), where("businessKey", "==", bk)),
-      (snap) => setTrips(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
-    );
-    const unsubExpenses = onSnapshot(
-      query(collection(db, "expenses"), where("businessKey", "==", bk)),
-      (snap) => setExpenses(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
-    );
-    return () => { unsubTrips(); unsubExpenses(); };
-  }, [user]);
-
   const totalTrips = trips.length;
   const totalExpenses = expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
   const avgCost = totalTrips > 0 ? (totalExpenses / totalTrips).toFixed(2) : "0.00";
-  const pendingCount = expenses.filter((e) => !e.category || e.category === "Miscellaneous").length;
+  const miscellaneousCount = expenses.filter((e) => e.category === "Miscellaneous").length;
   const completedTrips = trips.filter((t) => t.status === "completed").length;
   const roi = totalTrips > 0 ? ((completedTrips / totalTrips) * 100).toFixed(1) : "0.0";
 
@@ -68,7 +50,7 @@ export default function TripAndExpense() {
 
   const handleDelete = async (id) => {
     if (!window.confirm("Delete this expense?")) return;
-    try { await deleteDoc(doc(db, "expenses", id)); } catch (e) { setError(e.message); }
+    try { await api.remove("expenses", id); await refreshExpenses(); } catch (e) { setError(getApiError(e)); }
   };
 
   const canSave = form.tripId && form.category && form.amount && form.date;
@@ -82,15 +64,15 @@ export default function TripAndExpense() {
         tripId: form.tripId, tripNumber: linkedTrip?.tripNumber ?? null,
         category: form.category, amount: Number(form.amount), date: form.date,
         description: form.description, receiptRef: form.receiptRef,
-        businessKey: user.businessKey,
       };
       if (editId) {
-        await updateDoc(doc(db, "expenses", editId), data);
+        await api.update("expenses", editId, data);
       } else {
-        await addDoc(collection(db, "expenses"), { ...data, loggedBy: user.userId, createdAt: serverTimestamp() });
+        await api.create("expenses", data);
       }
       setShowModal(false);
-    } catch (e) { setError(e.message); }
+      await refreshExpenses();
+    } catch (e) { setError(getApiError(e)); }
   };
 
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
@@ -107,10 +89,13 @@ export default function TripAndExpense() {
           <SummaryCard label="Total Trips" value={totalTrips} />
           <SummaryCard label="Total Expenses (₹)" value={`₹${totalExpenses.toLocaleString()}`} />
           <SummaryCard label="Avg Cost Per Trip (₹)" value={`₹${avgCost}`} />
-          <SummaryCard label="Pending Expenses" value={pendingCount} />
+          <SummaryCard label="Misc. Expenses" value={miscellaneousCount} />
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+          {(error || loadError || tripsError) && (
+            <p className="px-6 py-3 text-sm text-red-600">{error || loadError || tripsError}</p>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead>
@@ -125,7 +110,9 @@ export default function TripAndExpense() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {expenses.length === 0 ? (
+                {loading ? (
+                  <tr><td colSpan={7} className="px-6 py-12 text-center text-gray-400 text-sm">Loading expenses…</td></tr>
+                ) : expenses.length === 0 ? (
                   <tr><td colSpan={7} className="px-6 py-12 text-center text-gray-400 text-sm">No expenses logged yet.</td></tr>
                 ) : expenses.map((e) => (
                   <tr key={e.id} className="hover:bg-gray-50 transition-colors duration-100">
@@ -148,7 +135,7 @@ export default function TripAndExpense() {
 
         <div className="mt-6 bg-white rounded-xl shadow-sm border border-gray-100 p-5">
           <p className="text-sm text-gray-600">
-            <span className="font-semibold text-gray-800">Maintenance ROI:</span>{" "}
+            <span className="font-semibold text-gray-800">Trip Completion Rate:</span>{" "}
             <span className="text-green-600 font-bold">{roi}%</span>
             <span className="text-gray-400 ml-2 text-xs">(completed trips / total trips × 100)</span>
           </p>
@@ -156,7 +143,7 @@ export default function TripAndExpense() {
 
         {showModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm">
-            <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6">
+            <div className="bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 p-6 max-h-[90vh] overflow-y-auto">
               <h2 className="text-lg font-bold text-gray-800 mb-4">{editId ? "Edit Expense" : "Log Expense"}</h2>
               {error && <p className="error-msg mb-3">{error}</p>}
               <div className="grid grid-cols-2 gap-4">

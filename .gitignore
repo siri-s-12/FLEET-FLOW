@@ -25,6 +25,7 @@ Thumbs.db
 *.md
 !README.md
 !SAMPLE_DATA.md
+!API_DOCUMENTATION.md
 
 # Setup/diagnostic scripts (not needed in repo)
 *.bat
@@ -61,3 +62,4 @@ backend/*.log
 # Test files
 backend/diagnostic.txt
 backend/seed-error.log
+backend/ business-keys.json

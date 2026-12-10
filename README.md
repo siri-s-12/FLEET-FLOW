@@ -1,533 +1,158 @@
-# 🚛 FleetFlow — Modular Fleet & Logistics Management System
+# FleetFlow
 
-A full-stack, modular fleet and logistics management web application built with **React**, **Node.js/Express**, and **Firebase (Firestore)**. FleetFlow provides role-based dashboards for fleet managers, dispatchers, safety officers, and finance analysts to manage vehicles, trips, maintenance, expenses, driver performance, and analytics — all in real-time.
+FleetFlow is the existing fleet and transport management prototype, updated to route application data through an authenticated Express API backed by Cloud Firestore.
 
----
+## Features and implementation status
 
-## 📑 Table of Contents
+| Module | Current implementation |
+|---|---|
+| Authentication | Registration and login, bcrypt password hashes, eight-hour signed bearer tokens, session-scoped browser login |
+| Vehicles | Tenant-scoped list and create/update/delete; duplicate ID and status validation |
+| Drivers | Tenant-scoped list and create/update/delete; license details and derived performance metrics |
+| Trips | Tenant-scoped list and create/update/delete; vehicle/driver allocation, status and trip-number assignment |
+| Maintenance | Tenant-scoped list and create/update/delete; vehicle relationship and status validation |
+| Expenses | Tenant-scoped list and create/update/delete; trip relationship and amount validation |
+| Dashboard and analytics | Calculated from saved trips, vehicles, maintenance and expenses |
+| Customer, shipment, delivery and cargo records | Not implemented in this repository; no such API or data model is provided |
 
-- [Features](#-features)
-- [Tech Stack](#-tech-stack)
-- [Project Structure](#-project-structure)
-- [Prerequisites](#-prerequisites)
-- [Getting Started — Run Locally](#-getting-started--run-locally)
-  - [1. Clone the Repository](#1-clone-the-repository)
-  - [2. Frontend Setup](#2-frontend-setup)
-  - [3. Backend Setup](#3-backend-setup)
-  - [4. Firebase Configuration](#4-firebase-configuration)
-  - [5. Start the Application](#5-start-the-application)
-- [Environment Variables](#-environment-variables)
-- [Troubleshooting — Common npm Errors & Version Conflicts](#-troubleshooting--common-npm-errors--version-conflicts)
-- [User Roles & Access](#-user-roles--access)
-- [API Endpoints](#-api-endpoints)
-- [License](#-license)
+The UI has no search/filter controls or report-export workflow. Analytics are displayed in the application and are not downloadable reports.
 
----
+## Technology stack
 
-## ✨ Features
+- Frontend: React 18, React Router 6, Vite 5, Tailwind CSS 3, Axios
+- Backend: Node.js, Express 4, Firebase Admin SDK, Cloud Firestore, bcrypt, jsonwebtoken
+- Database: Cloud Firestore. The application does not include a local database or Docker configuration.
 
-| Module             | Description                                                                 |
-|--------------------|-----------------------------------------------------------------------------|
-| **Dashboard**      | Real-time overview of trips, maintenance alerts, and summary KPIs           |
-| **Vehicle Registry** | CRUD for fleet vehicles (ID, make, model, year, status, assigned driver)  |
-| **Trip Dispatcher** | Create, edit, and track trips with status lifecycle (on trip → completed/aborted) |
-| **Maintenance**    | Schedule and track maintenance records (Scheduled, Emergency, Routine)      |
-| **Trip & Expense** | Log expenses per trip with categories (Fuel, Toll, Driver Pay, etc.)       |
-| **Performance**    | Driver management with safety scores and license compliance tracking        |
-| **Analytics**      | Fleet-wide KPIs, trip status breakdowns, and monthly expense charts         |
-| **Auth**           | Role-based registration/login with business key validation and bcrypt hashing |
+The browser no longer connects directly to Firestore. It sends API requests to `/api`; the backend authenticates the user, applies role checks and scopes records using the business key in the signed token.
 
----
+## Repository layout
 
-## 🛠 Tech Stack
-
-### Frontend
-- **React 18** with Vite 5
-- **React Router DOM v6** — client-side routing
-- **Tailwind CSS v3** — utility-first styling
-- **Firebase SDK v10** — Firestore real-time listeners (client-side)
-- **Axios** — HTTP client for backend API calls
-
-### Backend
-- **Node.js** with **Express v4**
-- **Firebase Admin SDK v11** — server-side Firestore access
-- **bcrypt** — password hashing
-- **dotenv** — environment variable management
-- **cors** — cross-origin resource sharing
-- **nodemon** — development auto-restart
-
----
-
-## 📁 Project Structure
-
-```
-fleet-oodo/
-├── backend/
-│   ├── routes/
-│   │   ├── auth.js              # Register, login, business key validation
-│   │   └── users.js             # User ID availability check
-│   ├── firebase-admin.js        # Firebase Admin SDK initialization
-│   ├── business-keys.json       # Valid business keys for registration
-│   ├── server.js                # Express server entry point
-│   ├── package.json
-│   └── .gitignore
-├── src/
-│   ├── components/
-│   │   ├── AppShell.jsx         # Layout wrapper (Navbar + Sidebar)
-│   │   ├── Navbar.jsx           # Top navigation bar
-│   │   ├── Sidebar.jsx          # Slide-out navigation drawer
-│   │   └── ProtectedRoute.jsx   # Role-based route guard
-│   ├── context/
-│   │   └── AuthContext.jsx       # Auth state management (React Context)
-│   ├── pages/
-│   │   ├── LoginPage.jsx
-│   │   ├── RegisterPage.jsx
-│   │   ├── Dashboard.jsx
-│   │   ├── VehicleRegistry.jsx
-│   │   ├── TripDispatcher.jsx
-│   │   ├── Maintenance.jsx
-│   │   ├── TripAndExpense.jsx
-│   │   ├── Performance.jsx
-│   │   └── Analytics.jsx
-│   ├── firebase.js              # Firebase client SDK config
-│   ├── index.css                # Tailwind directives + custom styles
-│   ├── main.jsx                 # React entry point
-│   └── App.jsx                  # Root component with route definitions
-├── index.html                   # Vite HTML entry
-├── vite.config.js               # Vite config (proxy /api → backend)
-├── tailwind.config.js
-├── postcss.config.js
-├── package.json                 # Frontend dependencies
-└── .gitignore
+```text
+src/
+  components/       Shared layout, navigation and UI
+  context/          Browser authentication state
+  lib/              API client and API resource loading hook
+  pages/             Login, dashboard, vehicle, trip, maintenance,
+                     expense, driver performance and analytics screens
+backend/
+  middleware/        JWT authentication and role authorization
+  routes/            Authentication, user lookup and fleet CRUD endpoints
+  test/              Backend validation tests
+  firebase-admin.js  Firestore Admin SDK initialization
+  seed.js            Optional Firestore demo data
 ```
 
----
+## Requirements and setup
 
-## ✅ Prerequisites
+- Node.js 22 or newer and npm (the current Firebase Admin SDK requires Node 22)
+- A Firebase project with Cloud Firestore enabled
+- A Firebase service account with permission to access that Firestore database
 
-Before you begin, make sure you have the following installed:
+The service account credentials are server-only. Do not put them in the frontend or commit them.
 
-| Tool       | Minimum Version | Check Command       |
-|------------|-----------------|---------------------|
-| **Node.js** | v18.x or later  | `node --version`   |
-| **npm**     | v9.x or later   | `npm --version`    |
-| **Git**     | Any recent      | `git --version`    |
+1. Install frontend and backend dependencies from their respective directories:
 
-> **⚠️ Node.js v18+ is strongly recommended.** The `bcrypt` native module and Vite 5 require Node ≥ 18. Using Node 16 or below will cause build failures.
+   ```sh
+   npm install
+   cd backend
+   npm install
+   ```
 
-You will also need:
-- A **Firebase project** with Firestore enabled
-- A **Firebase service account key** (JSON) for the backend
+2. Create `backend/.env` from the example:
 
----
+   ```sh
+   cp backend/.env.example backend/.env
+   ```
 
-## 🚀 Getting Started — Run Locally
+   Set `FIREBASE_SERVICE_ACCOUNT_PATH` to a private service-account JSON file in `backend/`, or configure `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY`. Remove the unused credential options from `.env`. Application Default Credentials can also be used with `FIREBASE_PROJECT_ID`.
 
-### 1. Clone the Repository
+   The helper `npm run setup-firebase` detects a service-account JSON file and prints only its local file path, never its private key.
 
-```bash
-git clone https://github.com/SAGAR172006/fleet-oodo.git
-cd fleet-oodo
-```
+   Generate a unique token-signing secret and put the result in `JWT_SECRET`:
 
----
+   ```sh
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
 
-### 2. Frontend Setup
+   Set `VALID_BUSINESS_KEYS` to the comma-separated registration keys you intend to use. For the seeded demo account, include `BK-DEMO-999`. These shared registration keys are not account passwords; replace them for any non-demo deployment.
 
-```bash
-# Install frontend dependencies
-npm install
-```
+3. Start the backend in one terminal:
 
-If `npm install` completes without errors, skip to [Backend Setup](#3-backend-setup).
+   ```sh
+   cd backend
+   npm run dev
+   ```
 
-**If you encounter peer dependency or version conflict errors**, see the [Troubleshooting](#-troubleshooting--common-npm-errors--version-conflicts) section below.
+4. Start the frontend in a second terminal from the repository root:
 
----
+   ```sh
+   npm run dev
+   ```
 
-### 3. Backend Setup
+5. Open **http://localhost:5173**. The backend health endpoint is **http://localhost:5000/api/health**. Vite proxies `/api` requests to `http://localhost:5000`. If port 5000 is already in use, set `PORT=5001` in `backend/.env` and `VITE_API_PROXY_TARGET=http://localhost:5001` in the root `.env`.
 
-```bash
-# Navigate to the backend directory
-cd backend
+If the backend reports missing or invalid Firebase configuration, the API process may still serve its health endpoint, but database-backed login and CRUD operations will not work until valid Firestore credentials are configured. The project has no offline/mock database mode.
 
-# Install backend dependencies
-npm install
+## Demo data and account
 
-# Return to root
-cd ..
-```
+After configuring Firestore credentials, run:
 
-> **Note:** The `bcrypt` package requires native compilation. If you run into build errors, see [Troubleshooting](#2-bcrypt-native-module-build-failure).
-
----
-
-### 4. Firebase Configuration
-
-#### Frontend — `src/firebase.js`
-
-The file already contains Firebase config values. If you are using your own Firebase project:
-
-1. Go to [Firebase Console](https://console.firebase.google.com/) → your project → **Project Settings** → **Your Apps** (Web app).
-2. Copy the Firebase config object.
-3. Replace the values in `src/firebase.js` with your actual Firebase config:
-
-```javascript
-const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_PROJECT.firebaseapp.com",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_PROJECT.appspot.com",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId: "YOUR_APP_ID",
-};
-```
-
-#### Backend — Service Account Key
-
-1. Go to [Firebase Console](https://console.firebase.google.com/) → your project → **Project Settings** → **Service Accounts**.
-2. Click **Generate New Private Key** and download the JSON file.
-3. Rename it to `fleet-33608-f60c8e3dd340.json` (or update the path in `backend/firebase-admin.js`) and place it in the `backend/` folder.
-
-> **🔐 NEVER commit this file to Git.** It is already listed in `.gitignore`.
-
-Alternatively, set up environment variables (see [Environment Variables](#-environment-variables)).
-
-#### Business Keys — `backend/business-keys.json`
-
-Add valid business key strings to `backend/business-keys.json` to allow user registration with that key:
-
-```json
-["BK-FLEET-001", "BK-FLEET-002", "BK-FLEET-003", "BK-DEMO-999"]
-```
-
----
-
-### 5. Start the Application
-
-You need **two terminal windows/tabs** running simultaneously:
-
-**Terminal 1 — Backend (Express API on port 5000):**
-
-```bash
-cd backend
-npm run dev
-# or: node server.js
-```
-
-**Terminal 2 — Frontend (Vite dev server on port 5173):**
-
-```bash
-# From root directory
-npm run dev
-```
-
-Open your browser at: **http://localhost:5173**
-
-> The Vite dev server is pre-configured to proxy all `/api` requests to `http://localhost:5000` (see `vite.config.js`), so both servers work seamlessly together.
-
----
-
-### 6. Seed Sample Data (Optional)
-
-To populate the database with realistic demo data:
-
-```bash
+```sh
 cd backend
 npm run seed
 ```
 
-This creates 4 demo users, 5 vehicles, 6 trips, 4 maintenance records, 8 expenses, and 4 drivers. See [SAMPLE_DATA.md](SAMPLE_DATA.md) for full details and login credentials.
+The seed script replaces records for the `BK-DEMO-999` business key in its demo collections, so only run it against a database where replacing that demo tenant's data is acceptable. Demo accounts use password `demo1234`:
 
----
+| User ID | Role |
+|---|---|
+| `alice-mgr` | Fleet Manager |
+| `bob-dispatch` | Dispatcher |
+| `carol-safety` | Safety Officer |
+| `dave-finance` | Finance Analyst |
 
-## 🔑 Environment Variables
+The demo data is stored in Firestore and remains after browser refreshes and server restarts.
 
-### Backend (`backend/.env`)
+## API
 
-Create a `backend/.env` file if you want to use environment-based Firebase credentials instead of the service account JSON file:
+All fleet resource endpoints require `Authorization: Bearer <token>`. Resource reads are limited to the token's business key; writes additionally require the module's role. See [API_DOCUMENTATION.md](./API_DOCUMENTATION.md) for request and response examples.
 
-```env
-PORT=5000
-FIREBASE_PROJECT_ID=fleet-33608
-FIREBASE_CLIENT_EMAIL=firebase-adminsdk-xxxxx@fleet-33608.iam.gserviceaccount.com
-FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nYOUR_KEY_HERE\n-----END PRIVATE KEY-----\n"
+| Endpoint | Methods |
+|---|---|
+| `/api/health` | GET |
+| `/api/auth/register` | POST |
+| `/api/auth/login` | POST |
+| `/api/auth/validate-key` | POST |
+| `/api/users/check-userid` | GET |
+| `/api/vehicles` | GET, POST; `/api/vehicles/:id` | PUT, DELETE |
+| `/api/drivers` | GET, POST; `/api/drivers/:id` | PUT, DELETE |
+| `/api/trips` | GET, POST; `/api/trips/:id` | PUT, DELETE |
+| `/api/maintenance` | GET, POST; `/api/maintenance/:id` | PUT, DELETE |
+| `/api/expenses` | GET, POST; `/api/expenses/:id` | PUT, DELETE |
+
+## Testing
+
+From the repository root:
+
+```sh
+npm run build
 ```
 
-> **Tip:** Wrap `FIREBASE_PRIVATE_KEY` in double quotes and keep the `\n` characters as-is.
+From `backend/`:
 
----
-
-## 🔧 Troubleshooting — Common npm Errors & Version Conflicts
-
-### 1. `ERESOLVE unable to resolve dependency tree` (Peer Dependency Conflicts)
-
-**Symptom:**
-```
-npm ERR! ERESOLVE unable to resolve dependency tree
-npm ERR! Could not resolve dependency:
-npm ERR! peer react@"^17.0.0" from some-package
+```sh
+npm test
+npm run test-firebase
 ```
 
-**Cause:** A dependency expects a different React version than the one installed (React 18).
-
-**Fix — Use the legacy peer deps flag:**
-```bash
-npm install --legacy-peer-deps
-```
-
-Or set it permanently:
-```bash
-npm config set legacy-peer-deps true
-npm install
-```
-
----
-
-### 2. `bcrypt` Native Module Build Failure
-
-**Symptom:**
-```
-npm ERR! gyp ERR! build error
-npm ERR! node-pre-gyp ERR! build error
-```
-
-**Cause:** `bcrypt` requires native C++ compilation with `node-gyp`. Missing build tools will cause this.
-
-**Fix — Install build tools:**
-
-- **macOS:**
-  ```bash
-  xcode-select --install
-  ```
-
-- **Windows:**
-  ```bash
-  npm install --global windows-build-tools
-  # OR install Visual Studio Build Tools with "Desktop development with C++" workload
-  ```
-
-- **Ubuntu/Debian:**
-  ```bash
-  sudo apt-get install -y build-essential python3
-  ```
-
-**Alternative — Use `bcryptjs` (pure JS, no native deps):**
-```bash
-cd backend
-npm uninstall bcrypt
-npm install bcryptjs
-```
-
-Then update `require("bcrypt")` to `require("bcryptjs")` in `backend/routes/auth.js`. The API is identical.
-
----
-
-### 3. Node.js Version Mismatch
-
-**Symptom:**
-```
-error @vitejs/plugin-react@4.x.x: The engine "node" is incompatible with this module. Expected version ">=18.0.0".
-```
-
-**Fix:**
-```bash
-# Check your Node version
-node --version
-
-# If below v18, upgrade using nvm:
-nvm install 18
-nvm use 18
-
-# Or install Node.js v18+ from https://nodejs.org/
-```
-
----
-
-### 4. `EACCES` Permission Errors (macOS/Linux)
-
-**Symptom:**
-```
-npm ERR! Error: EACCES: permission denied
-```
-
-**Fix — Do NOT use `sudo npm install`. Instead, fix npm permissions:**
-```bash
-mkdir -p ~/.npm-global
-npm config set prefix '~/.npm-global'
-echo 'export PATH=~/.npm-global/bin:$PATH' >> ~/.bashrc
-source ~/.bashrc
-```
-
-Or use `nvm` (recommended), which avoids permission issues entirely.
-
----
-
-### 5. `MODULE_NOT_FOUND` Errors After Install
-
-**Symptom:**
-```
-Error: Cannot find module 'express'
-```
-
-**Fix:**
-```bash
-# Make sure you're in the right directory
-cd backend
-rm -rf node_modules package-lock.json
-npm install
-```
-
-For the frontend:
-```bash
-# From root directory
-rm -rf node_modules package-lock.json
-npm install
-```
-
----
-
-### 6. Port Already in Use
-
-**Symptom:**
-```
-Error: listen EADDRINUSE: address already in use :::5000
-```
-
-**Fix:**
-```bash
-# Find the process using port 5000
-lsof -i :5000          # macOS/Linux
-netstat -ano | findstr :5000  # Windows
-
-# Kill the process
-kill -9 <PID>          # macOS/Linux
-taskkill /PID <PID> /F  # Windows
-```
-
-Or change the backend port in `backend/.env`:
-```env
-PORT=5001
-```
-
-And update the Vite proxy in `vite.config.js`:
-```javascript
-proxy: {
-  '/api': 'http://localhost:5001'
-}
-```
-
----
-
-### 7. Tailwind CSS Not Working / Styles Not Applying
-
-**Symptom:** Raw HTML appears without styling.
-
-**Fix — Ensure PostCSS and Tailwind are properly installed:**
-```bash
-# From root directory
-npm install -D tailwindcss postcss autoprefixer
-```
-
-Verify `postcss.config.js` and `tailwind.config.js` exist in the project root and that `src/index.css` includes:
-```css
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-```
-
----
-
-### 8. `npm audit` Vulnerability Warnings
-
-**Symptom:**
-```
-found X vulnerabilities (Y moderate, Z high)
-```
-
-**Fix:**
-```bash
-npm audit fix
-
-# If that doesn't resolve it:
-npm audit fix --force   # ⚠️ May introduce breaking changes — test after running
-```
-
-> Most audit warnings in dev dependencies do not affect production. Use your judgment.
-
----
-
-### 9. Clearing Cache (Nuclear Option)
-
-If nothing else works:
-```bash
-# Clear npm cache
-npm cache clean --force
-
-# Remove all node_modules and lock files
-rm -rf node_modules package-lock.json
-rm -rf backend/node_modules backend/package-lock.json
-
-# Reinstall everything
-npm install
-cd backend && npm install && cd ..
-```
-
----
-
-## 👥 User Roles & Access
-
-| Role               | Accessible Pages                                            |
-|--------------------|-------------------------------------------------------------|
-| **Fleet Manager**  | Dashboard, Vehicle Registry, Maintenance, Analytics         |
-| **Dispatcher**     | Dashboard, Trip Dispatcher                                  |
-| **Safety Officer** | Dashboard, Maintenance, Performance                         |
-| **Finance Analyst**| Dashboard, Trip & Expense, Analytics                        |
-
----
-
-## 📡 API Endpoints
-
-| Method | Endpoint                        | Description                         |
-|--------|---------------------------------|-------------------------------------|
-| POST   | `/api/auth/register`            | Register a new user                 |
-| POST   | `/api/auth/login`               | Login with userId, password, role   |
-| POST   | `/api/auth/validate-key`        | Validate a business key             |
-| GET    | `/api/users/check-userid?userId=` | Check if a user ID is available   |
-
----
-
-## 📸 Screenshots
-
-> See [SAMPLE_DATA.md](SAMPLE_DATA.md) for the full screenshot gallery and quick-start walkthrough.
-
-### Dashboard — Fleet Manager
-![Dashboard](screenshots/03-dashboard-fleet-manager.png)
-
-### Vehicle Registry
-![Vehicle Registry](screenshots/04-vehicle-registry.png)
-
-### Analytics
-![Analytics](screenshots/09-analytics.png)
-
----
-
-## 📊 Language Composition
-
-| Language   | Percentage |
-|------------|------------|
-| JavaScript | 98.3%      |
-| CSS        | 1.3%       |
-| HTML       | 0.4%       |
-
----
-
-## 📄 License
-
-This project is for educational/demonstration purposes.
-
----
-
-<p align="center">
-  Built with ❤️ using React, Express & Firebase
-</p>
+`npm test` runs the backend's local resource-validation tests. `npm run test-firebase` accesses Firestore and is meaningful only after configuring real credentials; it performs a temporary write/read/delete check.
+
+## Known limitations and audit notes
+
+- Firestore is an external dependency. Valid project credentials and an enabled database are required; neither is included in the repository.
+- Customer management, shipment/delivery tracking, cargo records, and a standalone transport-order model are absent. Existing trips serve as the dispatch/order records.
+- Reports are on-screen aggregates only. There is no export, search or filtering feature in the current UI.
+- Existing UI route guards and API role checks cover distinct layers; only backend checks are security boundaries.
+- Role selection during registration is protected by possession of a configured shared business key. Use private keys and provision registration codes carefully.
+- JWTs expire after eight hours. Browser auth state is scoped to the current tab session.
+- No Docker setup or pre-existing automated Firestore integration suite is included.
